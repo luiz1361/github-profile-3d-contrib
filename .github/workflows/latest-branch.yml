@@ -4,13 +4,19 @@ on:
   release:
     types: [published]
 
+permissions: {}
+
 jobs:
   update-latest-branch:
-    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Update latest branch
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          git fetch origin
-          git branch -f latest ${{ github.event.release.tag_name }}
-          git push origin latest --force
+          git fetch origin "refs/tags/$RELEASE_TAG"
+          git push origin "+FETCH_HEAD:refs/heads/latest"

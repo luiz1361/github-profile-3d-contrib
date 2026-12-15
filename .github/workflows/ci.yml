@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shared-ci:
+    name: Repository checks
+    uses: jae-labs/.github/.github/workflows/reusable-ci-baseline.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      codeql-languages: '["actions", "javascript"]'
+      dependency-review: true
+
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: detect
+        uses: jae-labs/.github/.github/actions/ci-scope@6635ed14bbdd8889792b69742c823f178810ceb2
+      - name: Validate scope
+        env:
+          CODE: ${{ steps.detect.outputs.code }}
+        shell: bash
+        run: '[[ "$CODE" =~ ^(true|false)$ ]]'
+
+  checks:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --runInBand
+      - run: npm run build
+
+  ci-gate:
+    name: CI Gate
+    if: ${{ always() }}
+    needs: [shared-ci, changes, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all CI jobs to succeed
+        uses: jae-labs/.github/.github/actions/ci-gate-results@b9550c89f28d5592fb81c81a12dbd2d5527b002c
+        with:
+          expected: >-
+            {
+              "shared-ci": "success",
+              "changes": "success",
+              "checks": "${{ needs.changes.outputs.code == 'true' && 'success' || 'skipped' }}"
+            }
+          actual: >-
+            {
+              "shared-ci": "${{ needs.shared-ci.result }}",
+              "changes": "${{ needs.changes.result }}",
+              "checks": "${{ needs.checks.result }}"
+            }
