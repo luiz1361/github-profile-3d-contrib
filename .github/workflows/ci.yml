@@ -20,7 +20,6 @@ jobs:
       pull-requests: read
     with:
       codeql-languages: '["actions", "javascript"]'
-      dependency-review: true
 
   changes:
     runs-on: ubuntu-24.04
@@ -35,7 +34,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: detect
-        uses: jae-labs/.github/.github/actions/ci-scope@6635ed14bbdd8889792b69742c823f178810ceb2
+        uses: jae-labs/.github/.github/actions/ci-scope@e95e45ddf201e98ccb4c70814dc6dcb98af9aa39
       - name: Validate scope
         env:
           CODE: ${{ steps.detect.outputs.code }}
